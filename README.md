@@ -43,7 +43,7 @@ Suppose **Work A** has a meeting from 10:00 to 11:00, and **Work A** and **Work 
 | Work B | CalendarSync creates an anonymous **Busy** block. |
 | Unified output | CalendarSync creates a copy of the meeting for your combined view. |
 
-Busy blocks contain the time interval, Busy availability, and an ownership marker. They do not include the source event's title, notes, location, or attendees. Unified copies contain event details, so choose output calendars with appropriate visibility.
+Busy blocks contain the time interval, Busy availability, and an ownership marker. They do not include the source event's title, notes, location, or attendees. Unified copies preserve the title, time, location, and description, and add the source URL, organizer, and invitee names, addresses, and responses to their notes when EventKit supplies them. Meeting links in the description, location, or source URL are retained. Invitees are reference text; the copy does not send invitations or support RSVP. Choose output calendars with appropriate visibility.
 
 ## Getting started
 

@@ -29,7 +29,8 @@ struct EventRepository: RollbackEventRepository {
                 isCancelled: event.status == .canceled,
                 isDeclined: event.attendees?.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) ?? false,
                 isWorkingLocation: false,
-                ownershipToken: ownershipToken
+                ownershipToken: ownershipToken,
+                details: Self.sourceDetails(of: event)
             )
         }
     }
@@ -71,12 +72,44 @@ struct EventRepository: RollbackEventRepository {
         event.isAllDay = eventSnapshot.isAllDay
         event.availability = kind == .blocker ? .busy : ekAvailability(eventSnapshot.availability)
         event.location = kind == .unified ? eventSnapshot.location : nil
-        event.notes = nil
+        event.notes = kind == .unified ? eventSnapshot.details.unifiedNotes : nil
         event.url = URL(string: "calendarsync://\(recordID)")
         // Generated copies and blockers should not create extra notifications.
         // An explicit empty list also suppresses calendar-default alerts.
         if existing == nil { event.alarms = [] }
         return event
+    }
+
+    static func sourceDetails(of event: EKEvent) -> SourceEventDetails {
+        SourceEventDetails(notes: event.notes, url: event.url,
+                           organizer: event.organizer.map { participantDescription($0) },
+                           attendees: (event.attendees ?? []).map { participantDescription($0) })
+    }
+
+    private static func participantDescription(_ participant: EKParticipant) -> String {
+        let url = participant.url
+        let address = url.scheme?.lowercased() == "mailto"
+            ? String(url.absoluteString.dropFirst("mailto:".count)).removingPercentEncoding ?? url.absoluteString
+            : url.absoluteString
+        let identity: String
+        if let name = participant.name, !name.isEmpty, name != address {
+            identity = "\(name) <\(address)>"
+        } else {
+            identity = address
+        }
+        let response: String
+        switch participant.participantStatus {
+        case .accepted: response = "Accepted"
+        case .declined: response = "Declined"
+        case .tentative: response = "Tentative"
+        case .pending: response = "Pending"
+        case .delegated: response = "Delegated"
+        case .completed: response = "Completed"
+        case .inProcess: response = "In progress"
+        case .unknown: return identity
+        @unknown default: return identity
+        }
+        return "\(identity) — \(response)"
     }
 
     func rollbackImage(of event: EKEvent, recordID: String) throws -> OwnedEventImage {

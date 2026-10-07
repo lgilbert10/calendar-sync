@@ -23,6 +23,7 @@ struct CalendarEventSnapshot: Hashable {
     let isDeclined: Bool
     let isWorkingLocation: Bool
     let ownershipToken: String?
+    var details = SourceEventDetails()
 }
 
 struct SourceEventSummary: Hashable {
@@ -192,7 +193,11 @@ struct ReconciliationPlanner {
     func fingerprint(for event: CalendarEventSnapshot, kind: GeneratedKind) -> String {
         let title = kind == .blocker ? "Busy" : event.title
         let location = kind == .unified ? (event.location ?? "") : ""
-        return [kind.rawValue, title, String(event.start.timeIntervalSince1970), String(event.end.timeIntervalSince1970), String(event.isAllDay), location, event.availability.rawValue].joined(separator: "\u{1f}")
+        let base = [kind.rawValue, title, String(event.start.timeIntervalSince1970), String(event.end.timeIntervalSince1970), String(event.isAllDay), location, event.availability.rawValue].joined(separator: "\u{1f}")
+        guard kind == .unified else { return base }
+        let notes = event.details.unifiedNotes ?? ""
+        // The version also refreshes existing copies made before details were copied.
+        return base + "\u{1f}details-v1:\(notes.utf8.count):\(notes)"
     }
 
     private func blockerDetail(
