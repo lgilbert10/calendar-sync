@@ -104,6 +104,8 @@ struct ReconciliationPlanner {
             return .error(source: event.key, calendarID: event.calendarID, reason: "CalendarSync ownership marker has no matching destination mapping; left untouched")
         }
 
+        let duplicateCopies = duplicateUnifiedSources(in: validSources, unifiedCalendarID: unifiedCalendarID, unifiedDestinations: unifiedDestinations)
+
         for event in validSources {
             guard !event.isCancelled else { continue }
             if event.isDeclined || event.isWorkingLocation {
@@ -122,7 +124,11 @@ struct ReconciliationPlanner {
             }
             let unifiedFingerprint = fingerprint(for: event, kind: .unified)
             let unifiedKey = recordKey(source: event.key, kind: .unified, calendarID: outputID)
-            desired[unifiedKey] = (event.key, .unified, outputID, unifiedFingerprint)
+            if duplicateCopies.contains(event.key) {
+                operations.append(.skip(source: event.key, reason: "Same event is already copied from another source calendar"))
+            } else {
+                desired[unifiedKey] = (event.key, .unified, outputID, unifiedFingerprint)
+            }
 
             guard sharingCalendarIDs.contains(event.calendarID), event.end > now else { continue }
             guard event.availability == .busy || event.availability == .unavailable || (event.availability == .tentative && blockTentative) else { continue }
@@ -188,6 +194,24 @@ struct ReconciliationPlanner {
             skippedCount: operations.filter { if case .skip = $0 { true } else { false } }.count,
             sourceSummaries: summaries
         )
+    }
+
+    /// The same meeting can exist in several source calendars (for example after
+    /// forwarding invites to a new address). Only one copy per output is kept: the
+    /// one from the lowest calendar identifier, so the choice is stable across runs.
+    private func duplicateUnifiedSources(in events: [CalendarEventSnapshot], unifiedCalendarID: String?, unifiedDestinations: [String: String]?) -> Set<SourceKey> {
+        let eligible = events.filter { !$0.isCancelled && !$0.isDeclined && !$0.isWorkingLocation && $0.end > $0.start }
+        let groups = Dictionary(grouping: eligible) { event -> String in
+            let outputID = (unifiedDestinations == nil ? unifiedCalendarID : unifiedDestinations?[event.calendarID]) ?? ""
+            let title = event.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            return [outputID, title, String(event.start.timeIntervalSince1970), String(event.end.timeIntervalSince1970), String(event.isAllDay)].joined(separator: "\u{1f}")
+        }
+        var duplicates = Set<SourceKey>()
+        for group in groups.values where Set(group.map(\.calendarID)).count > 1 {
+            guard let keeper = group.map(\.calendarID).min() else { continue }
+            for event in group where event.calendarID != keeper { duplicates.insert(event.key) }
+        }
+        return duplicates
     }
 
     func fingerprint(for event: CalendarEventSnapshot, kind: GeneratedKind) -> String {

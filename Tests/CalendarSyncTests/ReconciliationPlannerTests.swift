@@ -91,7 +91,7 @@ import Foundation
 
     @Test func testSharedOutputKeepsCopiesIndependentAcrossRetryAndRemapping() {
         let a = event("a")
-        let b = event("b", calendar: "source-b")
+        let b = event("b", calendar: "source-b", startOffset: 7_200)
         let planner = ReconciliationPlanner()
         let mappings = ["source-a": "shared-output", "source-b": "shared-output"]
         let first = planner.plan(sources: [a, b], sharingCalendarIDs: [], writableCalendarIDs: [],
